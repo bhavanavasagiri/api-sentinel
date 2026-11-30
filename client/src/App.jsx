@@ -5,6 +5,7 @@ import { Menu, X } from 'lucide-react'
 import Sidebar from './components/Sidebar'
 import Dashboard from './components/Dashboard'
 import AuthPage from './components/AuthPage'
+import EndpointsPage from './components/EndpointsPage'
 
 function App() {
   const [health, setHealth] = useState('Checking...')
@@ -57,7 +58,6 @@ function App() {
     )
   }
 
-  // Main dashboard
   return (
     <div className="flex min-h-screen min-w-0 bg-slate-950">
       {/* Desktop sidebar */}
@@ -140,6 +140,8 @@ function App() {
         {/* Page content */}
         {activePage === 'Dashboard' ? (
           <Dashboard />
+        ) : activePage === 'Endpoints' ? (
+          <EndpointsPage />
         ) : (
           <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
             <p className="text-xs font-medium uppercase tracking-wider text-cyan-400 sm:text-sm">
@@ -151,9 +153,6 @@ function App() {
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-slate-400 sm:text-base">
-              {activePage === 'Endpoints' &&
-                'Manage and monitor your API endpoints.'}
-
               {activePage === 'Incidents' &&
                 'Review API incidents and service disruptions.'}
 
@@ -174,5 +173,6 @@ function App() {
 }
 
 export default App
+
 
 
