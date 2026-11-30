@@ -1,8 +1,10 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Trash2, Pencil } from 'lucide-react'
 
 import EndpointForm from './EndpointForm'
+
+const API_URL = 'http://localhost:5001/api/endpoints'
 
 function isValidPublicUrl(value) {
   try {
@@ -17,7 +19,6 @@ function isValidPublicUrl(value) {
 
     const hostname = parsedUrl.hostname.toLowerCase()
 
-    // Reject localhost and local machine addresses
     if (
       hostname === 'localhost' ||
       hostname.endsWith('.localhost') ||
@@ -28,7 +29,6 @@ function isValidPublicUrl(value) {
       return false
     }
 
-    // Reject common private IPv4 address ranges
     const isIPv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
 
     if (isIPv4) {
@@ -62,52 +62,35 @@ function EndpointsPage() {
   const [endpoints, setEndpoints] = useState([])
   const [editingEndpoint, setEditingEndpoint] = useState(null)
   const [urlError, setUrlError] = useState('')
+  const [pageError, setPageError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
 
-  const handleAddEndpoint = (newEndpoint) => {
-    setEndpoints((previousEndpoints) => [
-      ...previousEndpoints,
-      newEndpoint,
-    ])
+  // Load endpoints from the backend when the page opens
+  useEffect(() => {
+    const fetchEndpoints = async () => {
+      try {
+        const response = await fetch(API_URL)
 
-    setUrlError('')
-  }
+        if (!response.ok) {
+          throw new Error('Could not load endpoints.')
+        }
 
-  const handleDeleteEndpoint = (endpointId) => {
-    setEndpoints((previousEndpoints) =>
-      previousEndpoints.filter(
-        (endpoint) => endpoint.id !== endpointId,
-      ),
-    )
-
-    if (editingEndpoint?.id === endpointId) {
-      setEditingEndpoint(null)
+        const data = await response.json()
+        setEndpoints(data)
+      } catch (error) {
+        setPageError(
+          'Unable to connect to the API Sentinel backend. Make sure your server is running.',
+        )
+      } finally {
+        setIsLoading(false)
+      }
     }
-  }
 
-  const handleEditEndpoint = (endpoint) => {
-    setEditingEndpoint(endpoint)
-    setUrlError('')
-  }
+    fetchEndpoints()
+  }, [])
 
-  const handleUpdateEndpoint = (updatedEndpoint) => {
-    setEndpoints((previousEndpoints) =>
-      previousEndpoints.map((endpoint) =>
-        endpoint.id === updatedEndpoint.id
-          ? updatedEndpoint
-          : endpoint,
-      ),
-    )
-
-    setEditingEndpoint(null)
-    setUrlError('')
-  }
-
-  const handleCancelEdit = () => {
-    setEditingEndpoint(null)
-    setUrlError('')
-  }
-
-  const handleFormSubmit = (endpointData) => {
+  // Add or update an endpoint through the backend
+  const handleFormSubmit = async (endpointData) => {
     if (!isValidPublicUrl(endpointData.url)) {
       setUrlError(
         'Please enter a valid public HTTP or HTTPS URL. Localhost and private IP addresses are not allowed.',
@@ -116,12 +99,92 @@ function EndpointsPage() {
     }
 
     setUrlError('')
+    setPageError('')
 
-    if (editingEndpoint) {
-      handleUpdateEndpoint(endpointData)
-    } else {
-      handleAddEndpoint(endpointData)
+    try {
+      const isEditing = Boolean(editingEndpoint)
+
+      const response = await fetch(
+        isEditing
+          ? `${API_URL}/${editingEndpoint.id}`
+          : API_URL,
+        {
+          method: isEditing ? 'PUT' : 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            name: endpointData.name,
+            url: endpointData.url,
+            method: endpointData.method,
+          }),
+        },
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Unable to save endpoint.')
+      }
+
+      if (isEditing) {
+        setEndpoints((previousEndpoints) =>
+          previousEndpoints.map((endpoint) =>
+            endpoint.id === data.id ? data : endpoint,
+          ),
+        )
+
+        setEditingEndpoint(null)
+      } else {
+        setEndpoints((previousEndpoints) => [
+          ...previousEndpoints,
+          data,
+        ])
+      }
+    } catch (error) {
+      setPageError(error.message || 'Something went wrong.')
     }
+  }
+
+  // Delete an endpoint through the backend
+  const handleDeleteEndpoint = async (endpointId) => {
+    setPageError('')
+
+    try {
+      const response = await fetch(`${API_URL}/${endpointId}`, {
+        method: 'DELETE',
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Unable to delete endpoint.')
+      }
+
+      setEndpoints((previousEndpoints) =>
+        previousEndpoints.filter(
+          (endpoint) => endpoint.id !== endpointId,
+        ),
+      )
+
+      if (editingEndpoint?.id === endpointId) {
+        setEditingEndpoint(null)
+      }
+    } catch (error) {
+      setPageError(error.message || 'Something went wrong.')
+    }
+  }
+
+  const handleEditEndpoint = (endpoint) => {
+    setEditingEndpoint(endpoint)
+    setUrlError('')
+    setPageError('')
+  }
+
+  const handleCancelEdit = () => {
+    setEditingEndpoint(null)
+    setUrlError('')
+    setPageError('')
   }
 
   return (
@@ -164,6 +227,16 @@ function EndpointsPage() {
           )}
         </div>
 
+        {/* Backend error messages */}
+        {pageError && (
+          <p
+            role="alert"
+            className="mt-6 rounded-lg border border-rose-500/20 bg-rose-500/10 p-4 text-sm text-rose-400"
+          >
+            {pageError}
+          </p>
+        )}
+
         {/* Endpoint list */}
         <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -176,7 +249,11 @@ function EndpointsPage() {
             </span>
           </div>
 
-          {endpoints.length === 0 ? (
+          {isLoading ? (
+            <p className="p-6 text-center text-sm text-slate-400">
+              Loading endpoints...
+            </p>
+          ) : endpoints.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-500">
               No endpoints added yet. Add your first API above.
             </p>
@@ -243,4 +320,5 @@ function EndpointsPage() {
 }
 
 export default EndpointsPage
+
 
