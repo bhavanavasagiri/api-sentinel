@@ -6,6 +6,12 @@ import EndpointForm from './EndpointForm'
 
 const API_URL = 'http://localhost:5001/api/endpoints'
 
+function getAuthHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+  }
+}
+
 function isValidPublicUrl(value) {
   try {
     const parsedUrl = new URL(value)
@@ -58,7 +64,7 @@ function isValidPublicUrl(value) {
   }
 }
 
-function EndpointsPage() {
+function EndpointsPage({ token }) {
   const [endpoints, setEndpoints] = useState([])
   const [editingEndpoint, setEditingEndpoint] = useState(null)
   const [urlError, setUrlError] = useState('')
@@ -69,7 +75,9 @@ function EndpointsPage() {
   useEffect(() => {
     const fetchEndpoints = async () => {
       try {
-        const response = await fetch(API_URL)
+        const response = await fetch(API_URL, {
+          headers: getAuthHeaders(token),
+        })
 
         if (!response.ok) {
           throw new Error('Could not load endpoints.')
@@ -79,15 +87,20 @@ function EndpointsPage() {
         setEndpoints(data)
       } catch (error) {
         setPageError(
-          'Unable to connect to the API Sentinel backend. Make sure your server is running.',
+          'Unable to load endpoints. Make sure you are logged in and the backend is running.',
         )
       } finally {
         setIsLoading(false)
       }
     }
 
-    fetchEndpoints()
-  }, [])
+    if (token) {
+      fetchEndpoints()
+    } else {
+      setPageError('You must sign in to view your endpoints.')
+      setIsLoading(false)
+    }
+  }, [token])
 
   // Add or update an endpoint through the backend
   const handleFormSubmit = async (endpointData) => {
@@ -112,6 +125,7 @@ function EndpointsPage() {
           method: isEditing ? 'PUT' : 'POST',
           headers: {
             'Content-Type': 'application/json',
+            ...getAuthHeaders(token),
           },
           body: JSON.stringify({
             name: endpointData.name,
@@ -153,6 +167,7 @@ function EndpointsPage() {
     try {
       const response = await fetch(`${API_URL}/${endpointId}`, {
         method: 'DELETE',
+        headers: getAuthHeaders(token),
       })
 
       const data = await response.json()
@@ -320,5 +335,6 @@ function EndpointsPage() {
 }
 
 export default EndpointsPage
+
 
 

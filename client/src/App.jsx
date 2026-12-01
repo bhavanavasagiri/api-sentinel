@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { Menu, X } from 'lucide-react'
 
@@ -11,7 +10,22 @@ function App() {
   const [health, setHealth] = useState('Checking...')
   const [menuOpen, setMenuOpen] = useState(false)
   const [activePage, setActivePage] = useState('Dashboard')
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [user, setUser] = useState(null)
+  const [token, setToken] = useState('')
+
+  const isAuthenticated = Boolean(token)
+
+  const handleLogin = (authData) => {
+    setUser(authData.user)
+    setToken(authData.token)
+  }
+
+  const handleLogout = () => {
+    setUser(null)
+    setToken('')
+    setActivePage('Dashboard')
+    setMenuOpen(false)
+  }
 
   const handleNavigate = (page) => {
     setActivePage(page)
@@ -51,11 +65,7 @@ function App() {
 
   // Show authentication page before dashboard
   if (!isAuthenticated) {
-    return (
-      <AuthPage
-        onLogin={() => setIsAuthenticated(true)}
-      />
-    )
+    return <AuthPage onLogin={handleLogin} />
   }
 
   return (
@@ -118,22 +128,36 @@ function App() {
             {activePage}
           </p>
 
-          {/* Backend status */}
-          <div className="flex shrink-0 items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1.5 sm:px-3">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                health === 'healthy'
-                  ? 'bg-emerald-400'
-                  : health === 'Checking...'
-                    ? 'bg-amber-400'
-                    : 'bg-rose-400'
-              }`}
-            />
-
-            <span className="text-[10px] text-slate-400 sm:text-xs">
-              <span className="hidden sm:inline">Backend: </span>
-              {health}
+          {/* User and backend status */}
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden max-w-32 truncate text-xs text-slate-400 sm:inline">
+              {user?.name}
             </span>
+
+            <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1.5 sm:px-3">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  health === 'healthy'
+                    ? 'bg-emerald-400'
+                    : health === 'Checking...'
+                      ? 'bg-amber-400'
+                      : 'bg-rose-400'
+                }`}
+              />
+
+              <span className="text-[10px] text-slate-400 sm:text-xs">
+                <span className="hidden sm:inline">Backend: </span>
+                {health}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 transition hover:bg-slate-800 hover:text-white"
+            >
+              Logout
+            </button>
           </div>
         </header>
 
@@ -141,7 +165,7 @@ function App() {
         {activePage === 'Dashboard' ? (
           <Dashboard />
         ) : activePage === 'Endpoints' ? (
-          <EndpointsPage />
+          <EndpointsPage token={token} />
         ) : (
           <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
             <p className="text-xs font-medium uppercase tracking-wider text-cyan-400 sm:text-sm">
@@ -173,6 +197,8 @@ function App() {
 }
 
 export default App
+
+
 
 
 

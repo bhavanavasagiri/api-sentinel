@@ -2,6 +2,8 @@
 const express = require("express");
 const cors = require("cors");
 const pool = require("./db");
+const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
 
 const app = express();
 app.use(cors());
@@ -120,11 +122,188 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// User registration
+app.post("/api/auth/register", async (req, res) => {
+  const { name, email, password } = req.body;
+
+  if (
+    typeof name !== "string" ||
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !name.trim() ||
+    !email.trim() ||
+    !password
+  ) {
+    return res.status(400).json({
+      message: "Name, email, and password are required.",
+    });
+  }
+
+  if (password.length < 8) {
+    return res.status(400).json({
+      message: "Password must be at least 8 characters long.",
+    });
+  }
+
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({
+      message: "Authentication is not configured.",
+    });
+  }
+
+  const normalizedName = name.trim();
+  const normalizedEmail = email.trim().toLowerCase();
+
+  try {
+    // Hash the password before saving it
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const result = await pool.query(
+      `INSERT INTO users (name, email, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id, name, email`,
+      [normalizedName, normalizedEmail, passwordHash]
+    );
+
+    const user = result.rows[0];
+
+    // Create a JWT for the newly registered user
+    const token = jwt.sign(
+      {
+        userId: user.id,
+        email: user.email,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" }
+    );
+
+    res.status(201).json({
+      message: "Registration successful.",
+      user,
+      token,
+    });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({
+        message: "An account with this email already exists.",
+      });
+    }
+
+    console.error("Registration error:", error.message);
+
+    res.status(500).json({
+      message: "Registration failed.",
+    });
+  }
+});
+
+// User login
+app.post("/api/auth/login", async (req, res) => {
+  const { email, password } = req.body;
+
+  if (
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !email.trim() ||
+    !password
+  ) {
+    return res.status(400).json({
+      message: "Email and password are required.",
+    });
+  }
+
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({
+      message: "Authentication is not configured.",
+    });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  try {
+    // Find the user by email
+    const result = await pool.query(
+      `SELECT id, name, email, password_hash
+       FROM users
+       WHERE email = $1`,
+      [normalizedEmail]
+    );
+
+    const user = result.rows[0];
+
+    // Check the password against the stored bcrypt hash
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      return res.status(401).json({
+        message: "Invalid email or password.",
+      });
+    }
+
+    // Create a JWT after successful login
+    const token = jwt.sign(
+      {
+        userId: user.id,
+        email: user.email,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" }
+    );
+
+    res.json({
+      message: "Login successful.",
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+      },
+      token,
+    });
+  } catch (error) {
+    console.error("Login error:", error.message);
+
+    res.status(500).json({
+      message: "Login failed.",
+    });
+  }
+});
+
+// Verify JWT and authenticate the user
+function authenticateToken(req, res, next) {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({
+      message: "Authentication token is required.",
+    });
+  }
+
+  const token = authHeader.split(" ")[1];
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    req.user = {
+      id: decoded.userId,
+      email: decoded.email,
+    };
+
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      message: "Invalid or expired authentication token.",
+    });
+  }
+}
+
+app.use("/api/endpoints", authenticateToken);
+
 // GET all endpoints
 app.get("/api/endpoints", async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT * FROM endpoints ORDER BY created_at DESC"
+      `SELECT * FROM endpoints
+       WHERE user_id = $1
+       ORDER BY created_at DESC`,
+      [req.user.id]
     );
 
     res.json(result.rows.map(formatEndpoint));
@@ -148,15 +327,16 @@ app.post("/api/endpoints", async (req, res) => {
   try {
     const result = await pool.query(
       `INSERT INTO endpoints
-        (name, url, method, status)
-       VALUES ($1, $2, $3, $4)
-       RETURNING *`,
-      [
-        endpointData.name,
-        endpointData.url,
-        endpointData.method,
-        "Pending",
-      ]
+  (user_id, name, url, method, status)
+ VALUES ($1, $2, $3, $4, $5)
+ RETURNING *`,
+[
+  req.user.id,
+  endpointData.name,
+  endpointData.url,
+  endpointData.method,
+  "Pending",
+]
     );
 
     res.status(201).json(formatEndpoint(result.rows[0]));
@@ -189,13 +369,14 @@ app.put("/api/endpoints/:id", async (req, res) => {
     const result = await pool.query(
       `UPDATE endpoints
        SET name = $1, url = $2, method = $3
-       WHERE id = $4
+       WHERE id = $4 AND user_id = $5
        RETURNING *`,
       [
         endpointData.name,
         endpointData.url,
         endpointData.method,
         endpointId,
+        req.user.id,
       ]
     );
 
@@ -227,8 +408,10 @@ app.delete("/api/endpoints/:id", async (req, res) => {
 
   try {
     const result = await pool.query(
-      "DELETE FROM endpoints WHERE id = $1 RETURNING id",
-      [endpointId]
+      `DELETE FROM endpoints
+ WHERE id = $1 AND user_id = $2
+ RETURNING id`,
+[endpointId, req.user.id]
     );
 
     if (result.rows.length === 0) {

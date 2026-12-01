@@ -2,9 +2,60 @@
 import { useState } from 'react'
 import { Activity, Eye, EyeOff } from 'lucide-react'
 
+const AUTH_URL = 'http://localhost:5001/api/auth'
+
 function AuthPage({ onLogin }) {
   const [isRegister, setIsRegister] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setError('')
+    setIsLoading(true)
+
+    try {
+      const response = await fetch(
+        `${AUTH_URL}/${isRegister ? 'register' : 'login'}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(
+            isRegister
+              ? { name, email, password }
+              : { email, password },
+          ),
+        },
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Authentication failed.')
+      }
+
+      onLogin?.(data)
+    } catch (requestError) {
+      setError(
+        requestError.message ||
+          'Unable to connect to the server. Please try again.',
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const switchMode = () => {
+    setIsRegister(!isRegister)
+    setError('')
+    setPassword('')
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-8 sm:px-6">
@@ -40,13 +91,7 @@ function AuthPage({ onLogin }) {
             </p>
           </div>
 
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              onLogin?.()
-            }}
-            className="space-y-4"
-          >
+          <form onSubmit={handleSubmit} className="space-y-4">
             {isRegister && (
               <div>
                 <label
@@ -61,6 +106,8 @@ function AuthPage({ onLogin }) {
                   type="text"
                   autoComplete="name"
                   placeholder="Your name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
                   required
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/10"
                 />
@@ -80,6 +127,8 @@ function AuthPage({ onLogin }) {
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 required
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/10"
               />
@@ -101,6 +150,8 @@ function AuthPage({ onLogin }) {
                     isRegister ? 'new-password' : 'current-password'
                   }
                   placeholder="Enter your password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
                   required
                   minLength={8}
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 pr-12 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/10"
@@ -123,11 +174,25 @@ function AuthPage({ onLogin }) {
               )}
             </div>
 
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-sm text-rose-400"
+              >
+                {error}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="w-full rounded-lg bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 focus:ring-offset-slate-900"
+              disabled={isLoading}
+              className="w-full rounded-lg bg-cyan-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 focus:ring-offset-slate-900"
             >
-              {isRegister ? 'Create account' : 'Sign in'}
+              {isLoading
+                ? 'Please wait...'
+                : isRegister
+                  ? 'Create account'
+                  : 'Sign in'}
             </button>
           </form>
 
@@ -139,7 +204,7 @@ function AuthPage({ onLogin }) {
 
               <button
                 type="button"
-                onClick={() => setIsRegister(!isRegister)}
+                onClick={switchMode}
                 className="ml-1 font-medium text-cyan-400 transition hover:text-cyan-300"
               >
                 {isRegister ? 'Sign in' : 'Create account'}
