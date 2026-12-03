@@ -65,6 +65,15 @@ function formatEndpoint(row) {
       ? row.last_checked.toISOString()
       : "Not checked yet",
     createdAt: row.created_at.toISOString(),
+
+    uptimePercentage:
+      row.uptime_percentage === null
+        ? null
+        : Number(row.uptime_percentage),
+
+    totalChecks: row.total_checks,
+    successfulChecks: row.successful_checks,
+    failedChecks: row.failed_checks,
   };
 }
 
@@ -300,9 +309,31 @@ app.use("/api/endpoints", authenticateToken);
 app.get("/api/endpoints", async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT * FROM endpoints
-       WHERE user_id = $1
-       ORDER BY created_at DESC`,
+      `SELECT
+         e.*,
+         COUNT(h.id)::INTEGER AS total_checks,
+         COUNT(h.id) FILTER (
+           WHERE h.status = 'Up'
+         )::INTEGER AS successful_checks,
+         COUNT(h.id) FILTER (
+           WHERE h.status = 'Down'
+         )::INTEGER AS failed_checks,
+         CASE
+           WHEN COUNT(h.id) = 0 THEN NULL
+           ELSE ROUND(
+             100.0 * COUNT(h.id) FILTER (
+               WHERE h.status = 'Up'
+             ) / COUNT(h.id),
+             2
+           )
+         END AS uptime_percentage
+       FROM endpoints e
+       LEFT JOIN health_checks h
+         ON h.endpoint_id = e.id
+         AND h.checked_at >= CURRENT_TIMESTAMP - INTERVAL '24 hours'
+       WHERE e.user_id = $1
+       GROUP BY e.id
+       ORDER BY e.created_at DESC`,
       [req.user.id]
     );
 
@@ -312,6 +343,65 @@ app.get("/api/endpoints", async (req, res) => {
 
     res.status(500).json({
       message: "Failed to fetch endpoints.",
+    });
+  }
+});
+
+
+// GET monitoring history for one endpoint
+app.get("/api/endpoints/:id/history", async (req, res) => {
+  const endpointId = Number(req.params.id);
+
+  if (!Number.isInteger(endpointId) || endpointId <= 0) {
+    return res.status(400).json({
+      message: "Invalid endpoint ID.",
+    });
+  }
+
+  try {
+    // Verify that this endpoint belongs to the logged-in user
+    const endpointResult = await pool.query(
+      `SELECT id
+       FROM endpoints
+       WHERE id = $1 AND user_id = $2`,
+      [endpointId, req.user.id]
+    );
+
+    if (endpointResult.rows.length === 0) {
+      return res.status(404).json({
+        message: "Endpoint not found.",
+      });
+    }
+
+    // Fetch the latest 50 monitoring records
+    const historyResult = await pool.query(
+      `SELECT
+         id,
+         status,
+         response_code,
+         response_time,
+         error_message,
+         checked_at
+       FROM health_checks
+       WHERE endpoint_id = $1
+       ORDER BY checked_at DESC
+       LIMIT 50`,
+      [endpointId]
+    );
+
+    res.json(historyResult.rows.map((row) => ({
+      id: row.id,
+      status: row.status,
+      responseCode: row.response_code,
+      responseTime: row.response_time,
+      errorMessage: row.error_message,
+      checkedAt: row.checked_at.toISOString(),
+    })));
+  } catch (error) {
+    console.error("Error fetching monitoring history:", error.message);
+
+    res.status(500).json({
+      message: "Failed to fetch monitoring history.",
     });
   }
 });

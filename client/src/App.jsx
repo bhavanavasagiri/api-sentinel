@@ -13,6 +13,15 @@ function App() {
   const [user, setUser] = useState(null)
   const [token, setToken] = useState('')
 
+  const [endpoints, setEndpoints] = useState([])
+  const [endpointsLoading, setEndpointsLoading] = useState(true)
+  const [endpointsError, setEndpointsError] = useState('')
+
+  const [selectedEndpointId, setSelectedEndpointId] = useState('')
+  const [history, setHistory] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+
   const isAuthenticated = Boolean(token)
 
   const handleLogin = (authData) => {
@@ -23,6 +32,9 @@ function App() {
   const handleLogout = () => {
     setUser(null)
     setToken('')
+    setEndpoints([])
+    setSelectedEndpointId('')
+    setHistory([])
     setActivePage('Dashboard')
     setMenuOpen(false)
   }
@@ -31,6 +43,112 @@ function App() {
     setActivePage(page)
     setMenuOpen(false)
   }
+
+  // Fetch endpoints whenever the user logs in
+  useEffect(() => {
+    if (!token) {
+      setEndpoints([])
+      setEndpointsLoading(false)
+      setSelectedEndpointId('')
+      return
+    }
+
+    const fetchEndpoints = async () => {
+      setEndpointsLoading(true)
+      setEndpointsError('')
+
+      try {
+        const response = await fetch(
+          'http://localhost:5001/api/endpoints',
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        )
+
+        if (!response.ok) {
+          throw new Error('Failed to load endpoints.')
+        }
+
+        const data = await response.json()
+        setEndpoints(data)
+
+        setSelectedEndpointId((currentId) => {
+          if (
+            data.some(
+              (endpoint) => String(endpoint.id) === currentId
+            )
+          ) {
+            return currentId
+          }
+
+          return data.length > 0 ? String(data[0].id) : ''
+        })
+      } catch (error) {
+        setEndpointsError(error.message)
+      } finally {
+        setEndpointsLoading(false)
+      }
+    }
+
+    fetchEndpoints()
+  }, [token])
+
+  // Fetch monitoring history for the selected endpoint
+  useEffect(() => {
+    if (!token || !selectedEndpointId) {
+      setHistory([])
+      setHistoryLoading(false)
+      return
+    }
+
+    const controller = new AbortController()
+
+    const fetchHistory = async () => {
+      setHistory([])
+      setHistoryLoading(true)
+      setHistoryError('')
+
+      try {
+        const response = await fetch(
+          `http://localhost:5001/api/endpoints/${selectedEndpointId}/history`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            signal: controller.signal,
+          }
+        )
+
+        if (!response.ok) {
+          throw new Error('Failed to load monitoring history.')
+        }
+
+        const data = await response.json()
+        setHistory(data)
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setHistoryError(error.message)
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setHistoryLoading(false)
+        }
+      }
+    }
+
+    fetchHistory()
+
+const refreshInterval = setInterval(() => {
+  fetchHistory()
+}, 30000)
+
+return () => {
+  clearInterval(refreshInterval)
+  controller.abort()
+}
+  }, [token, selectedEndpointId])
 
   // Backend health check
   useEffect(() => {
@@ -163,7 +281,16 @@ function App() {
 
         {/* Page content */}
         {activePage === 'Dashboard' ? (
-          <Dashboard />
+          <Dashboard
+          endpoints={endpoints}
+          loading={endpointsLoading}
+          error={endpointsError}
+          selectedEndpointId={selectedEndpointId}
+          onSelectEndpoint={setSelectedEndpointId}
+          history={history}
+          historyLoading={historyLoading}
+          historyError={historyError}
+        />
         ) : activePage === 'Endpoints' ? (
           <EndpointsPage token={token} />
         ) : (
