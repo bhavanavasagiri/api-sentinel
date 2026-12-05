@@ -305,6 +305,75 @@ function authenticateToken(req, res, next) {
 
 app.use("/api/endpoints", authenticateToken);
 
+// Change password
+app.post("/api/auth/change-password", authenticateToken, async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+
+  if (
+    typeof currentPassword !== "string" ||
+    typeof newPassword !== "string" ||
+    !currentPassword ||
+    !newPassword
+  ) {
+    return res.status(400).json({
+      message: "Current and new passwords are required.",
+    });
+  }
+
+  if (newPassword.length < 8) {
+    return res.status(400).json({
+      message: "New password must be at least 8 characters long.",
+    });
+  }
+
+  if (currentPassword === newPassword) {
+    return res.status(400).json({
+      message: "New password must be different from the current password.",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      "SELECT password_hash FROM users WHERE id = $1",
+      [req.user.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "User not found.",
+      });
+    }
+
+    const isValid = await bcrypt.compare(
+      currentPassword,
+      result.rows[0].password_hash
+    );
+
+    if (!isValid) {
+      return res.status(401).json({
+        message: "Current password is incorrect.",
+      });
+    }
+
+    const newPasswordHash = await bcrypt.hash(newPassword, 12);
+
+    await pool.query(
+      "UPDATE users SET password_hash = $1 WHERE id = $2",
+      [newPasswordHash, req.user.id]
+    );
+
+    return res.json({
+      message: "Password changed successfully. Please log in again.",
+    });
+  } catch (error) {
+    console.error("Password change error:", error.message);
+
+    return res.status(500).json({
+      message: "Failed to change password.",
+    });
+  }
+});
+
 // GET all endpoints
 app.get("/api/endpoints", async (req, res) => {
   try {
@@ -518,6 +587,114 @@ app.delete("/api/endpoints/:id", async (req, res) => {
 
     res.status(500).json({
       message: "Failed to delete endpoint.",
+    });
+  }
+});
+
+// GET dashboard statistics and recent incidents
+app.get("/api/dashboard", authenticateToken, async (req, res) => {
+  try {
+    // Fetch endpoint statistics for the logged-in user.
+    const statsResult = await pool.query(
+      `SELECT
+         COUNT(*)::INTEGER AS total_endpoints,
+         COUNT(*) FILTER (
+           WHERE status = 'Up'
+         )::INTEGER AS healthy_endpoints,
+         COUNT(*) FILTER (
+           WHERE status = 'Down'
+         )::INTEGER AS down_endpoints,
+         COUNT(*) FILTER (
+           WHERE status = 'Pending'
+         )::INTEGER AS pending_endpoints,
+         COALESCE(
+           ROUND(
+             AVG(response_time) FILTER (
+               WHERE response_time IS NOT NULL
+             )
+           ),
+           0
+         )::INTEGER AS average_response_time,
+         (
+           SELECT COUNT(*)::INTEGER
+           FROM incidents i
+           JOIN endpoints ie ON ie.id = i.endpoint_id
+           WHERE ie.user_id = $1
+             AND i.resolved_at IS NULL
+         ) AS active_incidents
+       FROM endpoints
+       WHERE user_id = $1`,
+      [req.user.id]
+    );
+
+    // Calculate uptime from the user's checks in the last 24 hours.
+    const uptimeResult = await pool.query(
+      `SELECT
+         CASE
+           WHEN COUNT(*) = 0 THEN NULL
+           ELSE ROUND(
+             100.0 * COUNT(*) FILTER (
+               WHERE h.status = 'Up'
+             ) / COUNT(*),
+             2
+           )
+         END AS uptime_percentage
+       FROM health_checks h
+       JOIN endpoints e ON e.id = h.endpoint_id
+       WHERE e.user_id = $1
+         AND h.checked_at >=
+           CURRENT_TIMESTAMP - INTERVAL '24 hours'`,
+      [req.user.id]
+    );
+
+    // Fetch the five most recent incidents belonging to this user.
+    const incidentsResult = await pool.query(
+      `SELECT
+         i.id,
+         i.endpoint_id,
+         e.name AS endpoint_name,
+         i.reason,
+         i.started_at,
+         i.resolved_at
+       FROM incidents i
+       JOIN endpoints e ON e.id = i.endpoint_id
+       WHERE e.user_id = $1
+       ORDER BY i.started_at DESC, i.id DESC
+       LIMIT 5`,
+      [req.user.id]
+    );
+
+    const stats = statsResult.rows[0];
+
+    res.json({
+      stats: {
+        totalEndpoints: stats.total_endpoints,
+        healthyEndpoints: stats.healthy_endpoints,
+        downEndpoints: stats.down_endpoints,
+        pendingEndpoints: stats.pending_endpoints,
+        activeIncidents: stats.active_incidents,
+        averageResponseTime: stats.average_response_time,
+        uptimePercentage:
+          uptimeResult.rows[0].uptime_percentage === null
+            ? null
+            : Number(uptimeResult.rows[0].uptime_percentage),
+      },
+      recentIncidents: incidentsResult.rows.map((incident) => ({
+        id: incident.id,
+        endpointId: incident.endpoint_id,
+        endpointName: incident.endpoint_name,
+        reason: incident.reason,
+        startedAt: incident.started_at.toISOString(),
+        resolvedAt: incident.resolved_at
+          ? incident.resolved_at.toISOString()
+          : null,
+      })),
+    });
+  } catch (error) {
+    console.error("Error fetching dashboard data:", error.message);
+
+    res.status(500).json({
+      message: "Failed to fetch dashboard data.",
     });
   }
 });

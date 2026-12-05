@@ -16,6 +16,9 @@ function App() {
   const [endpoints, setEndpoints] = useState([])
   const [endpointsLoading, setEndpointsLoading] = useState(true)
   const [endpointsError, setEndpointsError] = useState('')
+  const [dashboardData, setDashboardData] = useState(null)
+  const [dashboardLoading, setDashboardLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
 
   const [selectedEndpointId, setSelectedEndpointId] = useState('')
   const [history, setHistory] = useState([])
@@ -43,6 +46,57 @@ function App() {
     setActivePage(page)
     setMenuOpen(false)
   }
+
+  // Fetch dashboard statistics and recent incidents
+  useEffect(() => {
+    if (!token) {
+      setDashboardData(null)
+      setDashboardLoading(false)
+      return
+    }
+
+    const controller = new AbortController()
+
+    const fetchDashboard = async () => {
+      setDashboardError('')
+
+      try {
+        const response = await fetch(
+          'http://localhost:5001/api/dashboard',
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            signal: controller.signal,
+          }
+        )
+
+        if (!response.ok) {
+          throw new Error('Failed to load dashboard data.')
+        }
+
+        const data = await response.json()
+        setDashboardData(data)
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setDashboardError(error.message)
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setDashboardLoading(false)
+        }
+      }
+    }
+
+    fetchDashboard()
+
+    const refreshInterval = setInterval(fetchDashboard, 30000)
+
+    return () => {
+      clearInterval(refreshInterval)
+      controller.abort()
+    }
+  }, [token])
 
   // Fetch endpoints whenever the user logs in
   useEffect(() => {
@@ -285,6 +339,9 @@ return () => {
           endpoints={endpoints}
           loading={endpointsLoading}
           error={endpointsError}
+          dashboardData={dashboardData}
+          dashboardLoading={dashboardLoading}
+          dashboardError={dashboardError}
           selectedEndpointId={selectedEndpointId}
           onSelectEndpoint={setSelectedEndpointId}
           history={history}
