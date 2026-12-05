@@ -1,4 +1,5 @@
 
+
 import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
@@ -7,6 +8,8 @@ import {
   RefreshCw,
   Activity,
 } from 'lucide-react'
+
+import { API_BASE_URL } from '../config'
 
 function IncidentsPage({ token }) {
   const [incidents, setIncidents] = useState([])
@@ -19,7 +22,7 @@ function IncidentsPage({ token }) {
 
     try {
       const response = await fetch(
-        'http://localhost:5001/api/incidents',
+        `${API_BASE_URL}/api/incidents`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -234,3 +237,4 @@ function IncidentsPage({ token }) {
 }
 
 export default IncidentsPage
+

@@ -9,6 +9,8 @@ import {
   AlertCircle,
 } from 'lucide-react'
 
+import { API_BASE_URL } from '../config'
+
 function SettingsPage({ token, onPasswordChanged }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -41,7 +43,7 @@ function SettingsPage({ token, onPasswordChanged }) {
 
     try {
       const response = await fetch(
-        'http://localhost:5001/api/auth/change-password',
+        `${API_BASE_URL}/api/auth/change-password`,
         {
           method: 'POST',
           headers: {
@@ -238,3 +240,4 @@ function SettingsPage({ token, onPasswordChanged }) {
 }
 
 export default SettingsPage
+

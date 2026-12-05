@@ -1,8 +1,11 @@
 
+
 import { useState } from 'react'
 import { Activity, Eye, EyeOff } from 'lucide-react'
 
-const AUTH_URL = 'http://localhost:5001/api/auth'
+import { API_BASE_URL } from '../config'
+
+const AUTH_URL = `${API_BASE_URL}/api/auth`
 
 function AuthPage({ onLogin }) {
   const [isRegister, setIsRegister] = useState(false)
@@ -60,7 +63,6 @@ function AuthPage({ onLogin }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-8 sm:px-6">
       <div className="w-full max-w-md">
-        {/* Brand */}
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-400">
             <Activity size={24} />
@@ -77,7 +79,6 @@ function AuthPage({ onLogin }) {
           </p>
         </div>
 
-        {/* Auth card */}
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl shadow-black/20 sm:p-8">
           <div className="mb-6">
             <h2 className="text-xl font-semibold text-white">
@@ -222,3 +223,4 @@ function AuthPage({ onLogin }) {
 }
 
 export default AuthPage
+

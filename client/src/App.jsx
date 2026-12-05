@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { Menu, X } from 'lucide-react'
 
@@ -7,6 +8,7 @@ import AuthPage from './components/AuthPage'
 import EndpointsPage from './components/EndpointsPage'
 import IncidentsPage from './components/IncidentsPage'
 import SettingsPage from './components/SettingsPage'
+import { API_BASE_URL } from './config'
 
 function App() {
   const [health, setHealth] = useState('Checking...')
@@ -64,7 +66,7 @@ function App() {
 
       try {
         const response = await fetch(
-          'http://localhost:5001/api/dashboard',
+          `${API_BASE_URL}/api/dashboard`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -115,7 +117,7 @@ function App() {
 
       try {
         const response = await fetch(
-          'http://localhost:5001/api/endpoints',
+          `${API_BASE_URL}/api/endpoints`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -168,7 +170,7 @@ function App() {
 
       try {
         const response = await fetch(
-          `http://localhost:5001/api/endpoints/${selectedEndpointId}/history`,
+          `${API_BASE_URL}/api/endpoints/${selectedEndpointId}/history`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -196,19 +198,17 @@ function App() {
 
     fetchHistory()
 
-const refreshInterval = setInterval(() => {
-  fetchHistory()
-}, 30000)
+    const refreshInterval = setInterval(fetchHistory, 30000)
 
-return () => {
-  clearInterval(refreshInterval)
-  controller.abort()
-}
+    return () => {
+      clearInterval(refreshInterval)
+      controller.abort()
+    }
   }, [token, selectedEndpointId])
 
   // Backend health check
   useEffect(() => {
-    fetch('http://localhost:5001/api/health')
+    fetch(`${API_BASE_URL}/api/health`)
       .then((response) => response.json())
       .then((data) => {
         setHealth(data.status)
@@ -255,7 +255,6 @@ return () => {
       {/* Mobile sidebar drawer */}
       {menuOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
-          {/* Backdrop */}
           <button
             type="button"
             aria-label="Close navigation"
@@ -263,13 +262,11 @@ return () => {
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
           />
 
-          {/* Sidebar */}
           <Sidebar
             activePage={activePage}
             onNavigate={handleNavigate}
           />
 
-          {/* Close button */}
           <button
             type="button"
             onClick={() => setMenuOpen(false)}
@@ -283,9 +280,7 @@ return () => {
 
       {/* Main content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header */}
         <header className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3 sm:px-6 sm:py-4">
-          {/* Mobile menu button */}
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -295,14 +290,12 @@ return () => {
             <Menu size={20} />
           </button>
 
-          {/* Breadcrumb */}
           <p className="min-w-0 truncate text-xs text-slate-400 sm:text-sm">
             API Sentinel
             <span className="text-slate-600"> / </span>
             {activePage}
           </p>
 
-          {/* User and backend status */}
           <div className="flex shrink-0 items-center gap-2">
             <span className="hidden max-w-32 truncate text-xs text-slate-400 sm:inline">
               {user?.name}
@@ -335,24 +328,23 @@ return () => {
           </div>
         </header>
 
-        {/* Page content */}
         {activePage === 'Dashboard' ? (
           <Dashboard
-          endpoints={endpoints}
-          loading={endpointsLoading}
-          error={endpointsError}
-          dashboardData={dashboardData}
-          dashboardLoading={dashboardLoading}
-          dashboardError={dashboardError}
-          selectedEndpointId={selectedEndpointId}
-          onSelectEndpoint={setSelectedEndpointId}
-          history={history}
-          historyLoading={historyLoading}
-          historyError={historyError}
-        />
+            endpoints={endpoints}
+            loading={endpointsLoading}
+            error={endpointsError}
+            dashboardData={dashboardData}
+            dashboardLoading={dashboardLoading}
+            dashboardError={dashboardError}
+            selectedEndpointId={selectedEndpointId}
+            onSelectEndpoint={setSelectedEndpointId}
+            history={history}
+            historyLoading={historyLoading}
+            historyError={historyError}
+          />
         ) : activePage === 'Endpoints' ? (
           <EndpointsPage token={token} />
-        ) :  activePage === 'Incidents' ? (
+        ) : activePage === 'Incidents' ? (
           <IncidentsPage token={token} />
         ) : activePage === 'Settings' ? (
           <SettingsPage
@@ -370,11 +362,7 @@ return () => {
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-slate-400 sm:text-base">
-              {activePage === 'Incidents' &&
-                'Review API incidents and service disruptions.'}
-
-              {activePage === 'Settings' &&
-                'Configure your API Sentinel preferences.'}
+              This page is under development.
             </p>
 
             <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-5 sm:p-6">
@@ -390,6 +378,7 @@ return () => {
 }
 
 export default App
+
 
 
 

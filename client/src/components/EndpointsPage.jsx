@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import { Trash2, Pencil } from 'lucide-react'
 
 import EndpointForm from './EndpointForm'
+import { API_BASE_URL } from '../config'
 
-const API_URL = 'http://localhost:5001/api/endpoints'
+const API_URL = `${API_BASE_URL}/api/endpoints`
 
 function getAuthHeaders(token) {
   return {
@@ -71,7 +72,6 @@ function EndpointsPage({ token }) {
   const [pageError, setPageError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
 
-  // Load endpoints from the backend when the page opens
   useEffect(() => {
     const fetchEndpoints = async () => {
       try {
@@ -102,7 +102,6 @@ function EndpointsPage({ token }) {
     }
   }, [token])
 
-  // Add or update an endpoint through the backend
   const handleFormSubmit = async (endpointData) => {
     if (!isValidPublicUrl(endpointData.url)) {
       setUrlError(
@@ -160,7 +159,6 @@ function EndpointsPage({ token }) {
     }
   }
 
-  // Delete an endpoint through the backend
   const handleDeleteEndpoint = async (endpointId) => {
     setPageError('')
 
@@ -217,7 +215,6 @@ function EndpointsPage({ token }) {
           Add and manage the APIs you want to monitor.
         </p>
 
-        {/* Add or edit endpoint form */}
         <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
           <h2 className="mb-5 text-lg font-semibold text-white">
             {editingEndpoint
@@ -242,7 +239,6 @@ function EndpointsPage({ token }) {
           )}
         </div>
 
-        {/* Backend error messages */}
         {pageError && (
           <p
             role="alert"
@@ -252,7 +248,6 @@ function EndpointsPage({ token }) {
           </p>
         )}
 
-        {/* Endpoint list */}
         <div className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-white">
@@ -335,6 +330,7 @@ function EndpointsPage({ token }) {
 }
 
 export default EndpointsPage
+
 
 
 
