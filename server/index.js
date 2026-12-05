@@ -590,7 +590,46 @@ app.delete("/api/endpoints/:id", async (req, res) => {
     });
   }
 });
+// GET all incidents for the logged-in user
+app.get("/api/incidents", authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+         i.id,
+         i.endpoint_id,
+         e.name AS endpoint_name,
+         e.url AS endpoint_url,
+         i.reason,
+         i.started_at,
+         i.resolved_at
+       FROM incidents i
+       JOIN endpoints e ON e.id = i.endpoint_id
+       WHERE e.user_id = $1
+       ORDER BY i.started_at DESC, i.id DESC`,
+      [req.user.id]
+    );
 
+    res.json(
+      result.rows.map((incident) => ({
+        id: incident.id,
+        endpointId: incident.endpoint_id,
+        endpointName: incident.endpoint_name,
+        endpointUrl: incident.endpoint_url,
+        reason: incident.reason,
+        startedAt: incident.started_at.toISOString(),
+        resolvedAt: incident.resolved_at
+          ? incident.resolved_at.toISOString()
+          : null,
+      }))
+    );
+  } catch (error) {
+    console.error("Error fetching incidents:", error.message);
+
+    res.status(500).json({
+      message: "Failed to fetch incidents.",
+    });
+  }
+});
 // GET dashboard statistics and recent incidents
 app.get("/api/dashboard", authenticateToken, async (req, res) => {
   try {

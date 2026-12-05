@@ -5,6 +5,8 @@ import Sidebar from './components/Sidebar'
 import Dashboard from './components/Dashboard'
 import AuthPage from './components/AuthPage'
 import EndpointsPage from './components/EndpointsPage'
+import IncidentsPage from './components/IncidentsPage'
+import SettingsPage from './components/SettingsPage'
 
 function App() {
   const [health, setHealth] = useState('Checking...')
@@ -350,6 +352,13 @@ return () => {
         />
         ) : activePage === 'Endpoints' ? (
           <EndpointsPage token={token} />
+        ) :  activePage === 'Incidents' ? (
+          <IncidentsPage token={token} />
+        ) : activePage === 'Settings' ? (
+          <SettingsPage
+            token={token}
+            onPasswordChanged={handleLogout}
+          />
         ) : (
           <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
             <p className="text-xs font-medium uppercase tracking-wider text-cyan-400 sm:text-sm">
