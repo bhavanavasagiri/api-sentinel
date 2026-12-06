@@ -1,0 +1,46 @@
+
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR NOT NULL,
+  email VARCHAR NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS endpoints (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR NOT NULL,
+  url TEXT NOT NULL,
+  method VARCHAR NOT NULL DEFAULT 'GET',
+  status VARCHAR DEFAULT 'Pending',
+  response_time INTEGER,
+  last_checked TIMESTAMP,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  check_interval_seconds INTEGER NOT NULL DEFAULT 300,
+  next_check_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS health_checks (
+  id SERIAL PRIMARY KEY,
+  endpoint_id INTEGER NOT NULL
+    REFERENCES endpoints(id) ON DELETE CASCADE,
+  status VARCHAR NOT NULL,
+  response_code INTEGER,
+  response_time INTEGER,
+  error_message TEXT,
+  checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS incidents (
+  id SERIAL PRIMARY KEY,
+  endpoint_id INTEGER NOT NULL
+    REFERENCES endpoints(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  resolved_at TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_incident_per_endpoint
+ON incidents (endpoint_id)
+WHERE resolved_at IS NULL;

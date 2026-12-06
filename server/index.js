@@ -738,8 +738,13 @@ app.get("/api/dashboard", authenticateToken, async (req, res) => {
   }
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`API Sentinel server running on port ${PORT}`);
-});
+// Start server locally
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`API Sentinel server running on port ${PORT}`);
+  });
+}
+
+// Export Express app for Netlify Functions
+module.exports = app;
 
